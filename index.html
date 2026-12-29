@@ -4,6 +4,22 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<script>
+/* 手機橫放：用電腦版的寬度（1080）排版再縮小，畫面配置就和電腦一樣；VPS 是縮小比例，畫 3D 時解析度跟著降，手機負擔不變 */
+(() => {
+ const m = document.querySelector('meta[name=viewport]'), base = m.content, W = 1080, land = matchMedia('(orientation:landscape)');
+ const fit = () => { const a = Math.max(screen.width, screen.height), b = Math.min(screen.width, screen.height), on = land.matches && b <= 500 && a < W && (navigator.maxTouchPoints || 0) > 0;
+ window.VPS = on ? a / W : 1; const c = on ? 'width=' + W + ',user-scalable=no' : base; if (m.content !== c) m.content = c; };
+ fit(); land.addEventListener('change', fit); addEventListener('resize', fit);
+})();
+</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#2F7FD0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="新人學習島">
 <title>新人學習島（全院版・模型版）</title>
 <style>
 :root{--panel:#fff;--text:#2c2c2a;--muted:#5f5e5a;--line:rgba(0,0,0,.12);--accent:#185FA5;--accent-bg:#E6F1FB;--done:#0F6E56;--warn:#854F0B;--warn-bg:#FAEEDA;--brand:#E8643A}
@@ -1039,7 +1055,7 @@ window.CHIAYI_MAP = {"attrib":"© OpenStreetMap 貢獻者（ODbL）","areas":[[-
 </div>
 <div class="legend" id="legend"></div>
 <div class="skydial" id="skydial"><button id="sdial" title="方位盤：太陽和月亮目前的位置；點一下轉回北方朝上" aria-label="轉回北方朝上"></button><button id="stime" title="點我調整時間（黎明、白天、夕陽、夜晚）"></button><div class="skypop" id="skypop"></div></div>
-<div class="zoom"><button id="qbtn" class="qbtn"></button><button id="zin" aria-label="放大">+</button><button id="zout" aria-label="縮小">−</button></div>
+<div class="zoom"><button id="fsbtn" class="qbtn" hidden>全螢幕</button><button id="qbtn" class="qbtn"></button><button id="zin" aria-label="放大">+</button><button id="zout" aria-label="縮小">−</button></div>
 <div class="hint">方向鍵走動・拖曳移動畫面・右鍵旋轉・滾輪縮放・點建築物進入</div>
 <aside class="panel" id="panel"></aside>
 <div class="toast" id="toast"></div>
@@ -1342,7 +1358,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#A9DCEB');
 scene.fog = new THREE.Fog('#A9DCEB', 560, 1200);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * (window.VPS || 1));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -7386,7 +7402,7 @@ if (FX){
  [renderPass, gtao, bloom, tiltH, tiltV, new FX.OutputPass()].forEach(p => composer.addPass(p));
 }
 function sizeFx(){
- const pr = QUALITY === 'high' ? Math.min(devicePixelRatio, 1.5) : Math.min(devicePixelRatio, 2);
+ const pr = (QUALITY === 'high' ? Math.min(devicePixelRatio, 1.5) : Math.min(devicePixelRatio, 2)) * (window.VPS || 1);
  renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
  if (!composer) return;
  composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight);
@@ -7504,6 +7520,19 @@ if (new URLSearchParams(location.search).get('export') === 'glb'){
  return out;
  };
 }
+</script>
+<style>.zoom #fsbtn{position:absolute;right:calc(100% + 6px);bottom:0;height:40px;white-space:nowrap}#fstip{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:20px}#fstip div{background:#fff;border-radius:16px;padding:20px;max-width:340px;font-size:15px;line-height:1.8}#fstip b{font-size:17px}#fstip ol{margin:8px 0 14px;padding-left:22px}#fstip button{width:100%;height:42px;border:0;border-radius:10px;background:#185FA5;color:#fff;font-size:15px}</style>
+<script>
+(() => {
+ const b = document.getElementById('fsbtn'), r = document.documentElement, app = navigator.standalone || matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches;
+ if (app || !matchMedia('(pointer:coarse)').matches) return;
+ b.hidden = false;
+ const now = () => document.fullscreenElement || document.webkitFullscreenElement, req = r.requestFullscreen || r.webkitRequestFullscreen;
+ const show = () => { b.textContent = now() ? '離開全螢幕' : '全螢幕'; };
+ const tip = () => { if (document.getElementById('fstip')) return; const d = document.createElement('div'); d.id = 'fstip'; d.innerHTML = '<div><b>加到主畫面，就沒有網址列</b><ol><li>用手機的瀏覽器開啟（iPhone 用 Safari，安卓用 Chrome）</li><li>按「分享」或右上角選單</li><li>選「加入主畫面」</li><li>之後從桌面圖示打開</li></ol><button type="button">知道了</button></div>'; d.querySelector('button').onclick = () => d.remove(); document.body.append(d); };
+ b.onclick = async () => { if (now()) return (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (!req) return tip(); try { await req.call(r, { navigationUI: 'hide' }); } catch { tip(); } };
+ ['fullscreenchange', 'webkitfullscreenchange'].forEach(e => document.addEventListener(e, show));
+})();
 </script>
 </body>
 </html>
