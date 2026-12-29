@@ -260,6 +260,7 @@ body.inside .months,body.inside .legend,body.inside .hint,body.inside .zoom{disp
 .btn:disabled{opacity:.4;cursor:default}
 .note{font-size:12px;color:var(--muted);margin-top:10px}
 @media (max-width:600px){.hint,.legend{display:none}.ilabel b{font-size:15px}}
+@media (max-width:600px) and (orientation:portrait){.top .clock{order:1}.top .pts{order:2}.top .months{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;touch-action:pan-x;-webkit-overflow-scrolling:touch}.top .months::-webkit-scrollbar{display:none}.top .months button{flex:none}}
 .finfo{display:flex;flex-direction:column;gap:8px;margin-bottom:4px}
 .fkv{background:#F6F5F1;border-radius:10px;padding:8px 10px}.fkv small{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}.fkv div{font-size:13px;white-space:pre-line;line-height:1.6}
 .fpeople>b{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}.fpeople>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
@@ -3904,21 +3905,23 @@ const fitAll = () => { const hf = Math.atan(Math.tan(THREE.MathUtils.degToRad(ca
 const focusIsland = i => { closePanel(); flyTo(CENTERS[i][0], CENTERS[i][1], innerWidth < 700 ? 140 : 105); };
 // ---------- 街景模式：點了島，鏡頭降到自己身後；點建築物，角色才沿著路走過去並進門 ----------
 let street = null;
+/* 手機直拿時左右視野很窄：視角放寬、鏡頭站遠一點，才看得到周圍 */
+const upright = () => innerWidth / innerHeight < 0.8, streetFov = () => { const u = upright(); camera.fov = u ? 70 : 52; if (street.up !== undefined && street.up !== u) street.dist = Math.max(3.2, Math.min(16, street.dist * (u ? 1.48 : 1 / 1.48))); street.up = u; };
 const stHud = document.createElement('div'); stHud.className = 'sthud';
 stHud.innerHTML = '<b id="stName"></b><button id="stExit">🗺 回到鳥瞰</button><small>方向鍵或點地面走動、點建築物或門牌進門・拖曳畫面 360° 轉動視角（或按 Q、E），滾輪拉近拉遠</small>';
 document.body.appendChild(stHud);
 /* 上排按鈕：記下目前所在區域（'all' 全地圖、島的編號、'res' 學習資源、'adm' 島主府），對應按鈕變色 */
 const NAV_BTNS = {};
-function markNav(k){ Object.entries(NAV_BTNS).forEach(([key, b]) => b.classList.toggle('on', key === String(k))); }
+function markNav(k){ Object.entries(NAV_BTNS).forEach(([key, b]) => { const on = key === String(k); b.classList.toggle('on', on); const p = b.parentElement; if (on && p && p.scrollWidth > p.clientWidth) p.scrollTo({ left: b.offsetLeft - p.offsetLeft - p.clientWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' }); }); }
 function enterStreet(i){
  closePanel(); fly = null; markNav(i);
  const isl = islands[i], here = Math.hypot(me.g.position.x - isl.cx, me.g.position.z - isl.cz) < isl.r;
  meState.path = []; meState.arrive = null;
  if (!here){ meState.loose = false; meState.node = isl.plaza[2]; meState.seg = null; me.g.position.set(meState.node.x, G, meState.node.z); me.g.rotation.y = Math.atan2(isl.cx - meState.node.x, isl.cz - meState.node.z) + Math.PI; }
- meState.isl = isl; street = { i, blend: 0, from: camera.position.clone(), fromLook: controls.target.clone(), look: new THREE.Vector3(), yaw: me.g.rotation.y + (KITOK && !here ? Math.PI / 2 : 0), pitch: 0.16, dist: 6.4 };
+ meState.isl = isl; street = { i, blend: 0, from: camera.position.clone(), fromLook: controls.target.clone(), look: new THREE.Vector3(), yaw: me.g.rotation.y + (KITOK && !here ? Math.PI / 2 : 0), pitch: upright() ? 0.24 : 0.16, dist: upright() ? 9.5 : 6.4 };
  me.g.scale.setScalar(1);
  controls.enabled = false; meRing.visible = false;
- camera.fov = 52; camera.updateProjectionMatrix();
+ streetFov(); camera.updateProjectionMatrix();
  document.body.classList.add('streetmode'); document.getElementById('stName').textContent = ISL[i].name;
 }
 function exitStreet(){
@@ -3965,6 +3968,12 @@ function updStreet(dt){
 }
 document.getElementById('stExit').onclick = exitStreet;
 renderer.domElement.addEventListener('pointerdown', e => { if (street){ street.drag = [e.clientX, e.clientY]; } });
+/* 兩指開合：在島上拉近拉遠 */
+const PINCH = new Map(); let pinchD = 0;
+const pinchGap = () => { const [a, b] = [...PINCH.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+renderer.domElement.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; if (e.isPrimary) PINCH.clear(); PINCH.set(e.pointerId, [e.clientX, e.clientY]); if (PINCH.size === 2) pinchD = pinchGap(); });
+addEventListener('pointermove', e => { if (!PINCH.has(e.pointerId)) return; PINCH.set(e.pointerId, [e.clientX, e.clientY]); if (!street || PINCH.size !== 2) return; const d = pinchGap(); if (d > 10 && pinchD > 10) street.dist = Math.max(3.2, Math.min(16, street.dist * pinchD / d)); pinchD = d; street.drag = null; down = null; });
+['pointerup', 'pointercancel'].forEach(t => addEventListener(t, e => PINCH.delete(e.pointerId)));
 addEventListener('pointermove', e => { if (street && street.drag != null && e.buttons){ street.yaw -= (e.clientX - street.drag[0]) * 0.007; street.pitch = Math.max(-0.8, Math.min(1.25, street.pitch + (e.clientY - street.drag[1]) * 0.005)); street.drag = [e.clientX, e.clientY]; } });
 renderer.domElement.addEventListener('wheel', e => { if (street){ e.preventDefault(); street.dist = Math.max(3.2, Math.min(16, street.dist * (e.deltaY > 0 ? 1.12 : 0.89))); } }, { passive: false });
 addEventListener('pointerup', () => { if (street) street.drag = null; });
@@ -7421,7 +7430,7 @@ qBtn.onclick = () => { QUALITY = QUALITY === 'high' ? 'normal' : 'high'; try { l
 if (!FX) qBtn.style.display = 'none'; toast(QUALITY === 'high' ? '已切換為高畫質' : '已切換為一般畫質'); };
 sizeFx(); setQBtn();
 addEventListener('resize', () => {
- camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+ if (street) streetFov(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
  sizeFx(); labelR.setSize(innerWidth, innerHeight);
  inCam.aspect = innerWidth / innerHeight; inCam.updateProjectionMatrix(); labelIn.setSize(innerWidth, innerHeight);
 });
@@ -7531,7 +7540,11 @@ if (new URLSearchParams(location.search).get('export') === 'glb'){
  const show = () => { b.textContent = now() ? '離開全螢幕' : '全螢幕'; };
  const tip = () => { if (document.getElementById('fstip')) return; const d = document.createElement('div'); d.id = 'fstip'; d.innerHTML = '<div><b>加到主畫面，就沒有網址列</b><ol><li>用手機的瀏覽器開啟（iPhone 用 Safari，安卓用 Chrome）</li><li>按「分享」或右上角選單</li><li>選「加入主畫面」</li><li>之後從桌面圖示打開</li></ol><button type="button">知道了</button></div>'; d.querySelector('button').onclick = () => d.remove(); document.body.append(d); };
  b.onclick = async () => { if (now()) return (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (!req) return tip(); try { await req.call(r, { navigationUI: 'hide' }); } catch { tip(); } };
- ['fullscreenchange', 'webkitfullscreenchange'].forEach(e => document.addEventListener(e, show));
+ /* 手機橫放：第一次點畫面就自動全螢幕；自己離開過就不再自動。不支援的手機（iPhone）只提醒一次 */
+ let off = false; const phone = Math.min(screen.width, screen.height) <= 500, land = matchMedia('(orientation:landscape)');
+ const once = () => { try { if (localStorage.getItem('fsTip')) return; localStorage.setItem('fsTip', '1'); } catch { if (off) return; } off = true; tip(); };
+ document.addEventListener('click', async e => { if (!phone || !land.matches || off || now() || e.target.closest('#fsbtn,#fstip')) return; if (!req) return once(); try { await req.call(r, { navigationUI: 'hide' }); } catch { once(); off = true; } }, true);
+ ['fullscreenchange', 'webkitfullscreenchange'].forEach(e => document.addEventListener(e, () => { show(); if (!now()) off = true; }));
 })();
 </script>
 </body>
